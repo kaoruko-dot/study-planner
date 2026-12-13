@@ -1740,6 +1740,9 @@
       renderEmpty();
     }
     initSync();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
     // 날짜가 바뀌면 오늘 화면 갱신
     var lastDay = todayISO();
     setInterval(function () {
