@@ -1,5 +1,5 @@
 /* 공부 플래너 오프라인 캐시 — 앱 껍데기만 캐시하고 Firestore 요청은 건드리지 않는다 */
-var CACHE = 'study-planner-v1';
+var CACHE = 'study-planner-v2';
 var ASSETS = ['./', './styles.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {

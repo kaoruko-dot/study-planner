@@ -89,7 +89,8 @@
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c1.3-3.4 4-5 7.5-5s6.2 1.6 7.5 5"/></svg>',
     spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 16.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2c0-.8.9-1.3 1.6-.9l8.2 6.8c.5.4.5 1.3 0 1.7l-8.2 6.8c-.7.5-1.6 0-1.6-.9z"/></svg>',
-    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.3" y="5" width="4.2" height="14" rx="1.4"/></svg>'
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.3" y="5" width="4.2" height="14" rx="1.4"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.3l1.1-1.6c.3-.4.7-.6 1.2-.6h3.8c.5 0 .9.2 1.2.6L16.2 6h1.3A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.4" r="3.4"/></svg>'
   };
 
   /* ================= state ================= */
@@ -541,7 +542,8 @@
           '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15.5H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M8 7.5h7M8 11h5"/><path d="M15.5 16.5l1.6 1.6 3-3.4"/></svg></div>' +
         '<h1>D-Day까지, 하루 공부 계획을 자동으로</h1>' +
         '<p>시험 날짜와 공부할 양만 넣으면 매일 무엇을 얼마나 해야 하는지 알아서 나눠 드려요. 매일 루틴과 학원 숙제 같은 고정 일정도 빼고 계산해요.</p>' +
-        '<button class="btn primary" data-act="new-plan">플래너 제작</button>' +
+        '<div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="new-plan">플래너 제작</button>' +
+        '<button class="btn" data-act="new-plan-ai" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff">' + I.camera + ' 사진·PDF로 채우기</button></div>' +
       '</div>' +
       '<div class="feat">' +
         '<div class="f"><div class="ic">' + I.target + '</div><div><b>디데이·가용 시간</b><span>시험 날짜와 요일별로 공부할 수 있는 시간을 넣어요.</span></div></div>' +
@@ -851,8 +853,9 @@
       fixed: (pl.fixed || []).map(function (f) { return { id: f.id, title: f.title, type: f.type, weekday: f.weekday, date: f.date, minutes: f.minutes }; })
     };
   }
-  function startWizard(pl) {
-    UI.wiz = { step: 1, draft: pl ? draftFrom(pl) : newDraft(), edit: !!pl };
+  function startWizard(pl, aiFirst) {
+    UI.wiz = { step: aiFirst ? 0 : 1, draft: pl ? draftFrom(pl) : newDraft(), edit: !!pl, aiSummary: null };
+    if (aiFirst) aiResetWork();
     openWizard();
   }
 
@@ -879,19 +882,42 @@
     var w = UI.wiz; if (!w) return;
     var step = w.step;
     var dots = '';
-    for (var i = 1; i <= 5; i++) dots += '<span class="s ' + (i === step ? 'on' : (i < step ? 'ok' : '')) + '"></span>';
+    for (var i = 1; i <= 5; i++) dots += '<span class="s ' + (i === step ? 'on' : (step > i ? 'ok' : '')) + '"></span>';
     $('#wizSteps').innerHTML = dots;
     var prev = $('#wizPrev'), next = $('#wizNext');
+    var body = $('#wizBody');
+
+    if (step === 0) {
+      prev.textContent = '다시 넣기';
+      prev.dataset.act = 'ai-reset';
+      prev.disabled = false;
+      prev.style.visibility = (AI.result && !AI.busy) ? 'visible' : 'hidden';
+      next.textContent = AI.busy ? '읽는 중…' : (AI.result ? '1단계부터 보기' : '분석해서 계획 채우기');
+      next.dataset.act = AI.busy ? 'ai-noop' : (AI.result ? 'ai-goto' : 'ai-run');
+      next.dataset.v = AI.result ? '1' : '';
+      next.disabled = !!AI.busy;
+      $('#wizHead').textContent = (w.edit ? '플래너 수정' : '플래너 제작') + ' · AI 자동 채우기';
+      body.innerHTML = aiPanel();
+      renderAiThumbs();
+      return;
+    }
+
+    prev.textContent = '이전';
+    prev.dataset.act = 'wiz-prev';
+    prev.disabled = false;
     prev.style.visibility = step === 1 ? 'hidden' : 'visible';
+    next.disabled = false;
     next.textContent = step === 5 ? (w.edit ? '수정 완료' : '플래너 만들기') : '다음';
     next.dataset.act = step === 5 ? 'wiz-create' : 'wiz-next';
+    next.dataset.v = '';
     $('#wizHead').textContent = (w.edit ? '플래너 수정' : '플래너 제작') + ' · ' + step + '/5';
-    var body = $('#wizBody');
     if (step === 1) body.innerHTML = wizStep1();
     else if (step === 2) body.innerHTML = wizStep2();
     else if (step === 3) body.innerHTML = wizStep3();
     else if (step === 4) body.innerHTML = wizStep4();
     else body.innerHTML = wizStep5();
+    var top = w.aiSummary ? aiAppliedBanner() : (step <= 4 ? aiCta() : '');
+    body.innerHTML = top + body.innerHTML;
     if (step === 3) updateWizTotals();
   }
 
@@ -1091,6 +1117,22 @@
     });
   }
 
+  function wizValidateAll() {
+    var d = UI.wiz.draft;
+    if (!(d.title || '').trim()) return '시험 이름을 넣어줘.';
+    if (!d.examDate || daysBetween(todayISO(), d.examDate) < 1) return '디데이(시험 날짜)를 내일 이후로 골라줘.';
+    if (d.avail.reduce(function (a, b) { return a + num(b); }, 0) < 30) return '공부할 수 있는 시간을 하루라도 30분 이상 넣어줘.';
+    var ok = d.subjects.some(function (s) {
+      return (s.name || '').trim() && s.items.some(function (it) { return (it.name || '').trim() && num(it.total) > 0; });
+    });
+    if (!ok) return '과목 하나에 공부 항목을 이름·개수까지 넣어줘.';
+    var bad = d.subjects.some(function (s) {
+      return s.items.some(function (it) { return (it.name || '').trim() && num(it.total) > 0 && num(it.mpu) <= 0; });
+    });
+    if (bad) return '1단위당 걸리는 시간(분)을 넣어줘.';
+    return '';
+  }
+
   function wizValidate() {
     var d = UI.wiz.draft, step = UI.wiz.step;
     if (step === 1) {
@@ -1116,7 +1158,8 @@
   }
 
   function finishWizard() {
-    if (wizValidate()) { toast(wizValidate()); return; }
+    var vAll = wizValidateAll();
+    if (vAll) { toast(vAll); return; }
     var pl = draftToPlanner(UI.wiz.draft);
     var t = todayISO();
     var existing = S.planners.filter(function (p) { return p.id === pl.id; })[0];
@@ -1165,7 +1208,7 @@
     var first = layer.querySelector('input, button');
     if (first && !opts.noFocus) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
-  function closeLayer() { $('#layer').innerHTML = ''; UI.wiz = null; }
+  function closeLayer() { $('#layer').innerHTML = ''; UI.wiz = null; aiResetWork(); }
 
   function helpSheet() {
     openSheet('공부 플래너 사용법',
@@ -1522,6 +1565,902 @@
     });
   }
 
+  /* ================= AI 자동 채우기 (사진 · PDF · 텍스트) =================
+     Gemini API(?key=)로 열품타 캡처·플래너 사진/PDF·메모를 읽어 마법사 1~5단계를 채운다.
+     키가 없으면 텍스트만 로컬 패턴 파서로 채운다. */
+  var AI_LS_KEY = 'study_planner_gemini_key';
+  var AI_LS_MODEL = 'study_planner_gemini_model';
+  var AI_API = 'https://generativelanguage.googleapis.com/v1beta';
+  var AI_PDF_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  var AI_STATIC_MODELS = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+  var AI_MAX_FILES = 10;
+  var AI_MAX_SIDE = 1400;
+  var AI_KEY_URL = 'https://aistudio.google.com/apikey';
+
+  var AI = {
+    key: '', model: '', modelIsPicked: false,
+    models: [], modelsKey: '',
+    files: [], text: '', result: null, busy: false, phase: '',
+    error: '', keyMsg: { kind: '', text: '' }, keyVisible: false
+  };
+  try { AI.key = localStorage.getItem(AI_LS_KEY) || ''; } catch (e) {}
+  try { AI.model = localStorage.getItem(AI_LS_MODEL) || ''; } catch (e) {}
+  if (/^gemini-(1|2)[.\-]/.test(AI.model)) AI.model = '';
+
+  function aiSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* ---- 모델 목록: 구글이 모델을 자주 바꿔서 키로 실제 목록을 받아 최신 Flash를 고른다 ---- */
+  function aiUsableModel(name, methods) {
+    if (!/^gemini-/.test(name)) return false;
+    if (methods && methods.length && methods.indexOf('generateContent') < 0) return false;
+    return !/embedding|aqa|tts|image|imagen|veo|live|audio|computer-use|robotics|learnlm|transcribe|translate|guard/.test(name);
+  }
+  function aiModelRank(name) {
+    var m = /^gemini-(\d+)(?:[.\-](\d+))?/.exec(name);
+    var major = m ? +m[1] : 0, minor = m ? +(m[2] || 0) : 0;
+    var isFlash = /flash/.test(name) && !/flash-lite/.test(name);
+    var isPro = /pro/.test(name);
+    var base = isFlash ? 100000 : (isPro ? 50000 : 1000);
+    var lite = /flash-lite/.test(name) ? -40 : 0;
+    var preview = /preview|experimental|\bexp\b/.test(name) ? -5 : 0;
+    var legacy = /^gemini-(1|2)[.\-]/.test(name) ? -30000 : 0;
+    return base + major * 1000 + minor * 100 + lite + preview + legacy;
+  }
+  function aiSortModels(list) {
+    return list.slice().sort(function (a, b) { return aiModelRank(b) - aiModelRank(a) || (a < b ? -1 : 1); });
+  }
+  function aiSetModel(name, picked) {
+    name = String(name || '').replace(/^models\//, '').trim();
+    if (!name) return;
+    AI.model = name;
+    if (picked) AI.modelIsPicked = true;
+    try { localStorage.setItem(AI_LS_MODEL, name); } catch (e) {}
+  }
+  function aiFetchModels(key) {
+    key = String(key || '').trim();
+    return fetch(AI_API + '/models?pageSize=1000&key=' + encodeURIComponent(key), { method: 'GET' }).then(function (res) {
+      return res.text().then(function (txt) {
+        if (!res.ok) throw aiHttpError(res.status, txt);
+        var data = null;
+        try { data = JSON.parse(txt); } catch (e) { throw new Error('모델 목록을 이해하지 못했어 (HTTP ' + res.status + ').'); }
+        var avail = [];
+        ((data && data.models) || []).forEach(function (m) {
+          var n = String((m && m.name) || '').replace(/^models\//, '');
+          if (aiUsableModel(n, m && m.supportedGenerationMethods) && avail.indexOf(n) < 0) avail.push(n);
+        });
+        if (!avail.length) {
+          var empty = new Error('이 키로 쓸 수 있는 Gemini 모델을 찾지 못했어.');
+          empty.status = res.status;
+          throw empty;
+        }
+        avail = aiSortModels(avail);
+        AI.models = avail;
+        AI.modelsKey = key;
+        if (!AI.modelIsPicked || avail.indexOf(AI.model) < 0) aiSetModel(avail[0], false);
+        return avail;
+      });
+    });
+  }
+  function aiEnsureModels() {
+    if (!(AI.key || '').trim()) return Promise.resolve(null);
+    if (AI.modelsKey === AI.key && AI.models.length) return Promise.resolve(AI.models);
+    return aiFetchModels(AI.key);
+  }
+  function aiModelCandidates() {
+    var out = [];
+    function push(n) {
+      n = String(n || '').replace(/^models\//, '').trim();
+      if (n && out.indexOf(n) < 0) out.push(n);
+    }
+    push(AI.model);
+    if (AI.modelsKey === AI.key && AI.models.length) {
+      AI.models.forEach(function (n) { if (/flash/.test(n) && !/flash-lite/.test(n)) push(n); });
+      AI.models.slice(0, 3).forEach(push);
+    } else {
+      AI_STATIC_MODELS.forEach(push);
+    }
+    return out.slice(0, 4);
+  }
+
+  /* ---- 오류 문구 ---- */
+  function aiHttpError(status, body) {
+    var detail = '';
+    try { var j = JSON.parse(body); detail = (j && j.error && j.error.message) || ''; } catch (e) {
+      detail = String(body || '').replace(/<[^>]*>/g, ' ').slice(0, 180).trim();
+    }
+    if (/API key not valid|API_KEY_INVALID|API key expired|API key not found/i.test(detail)) {
+      return new Error('키가 유효하지 않아 (HTTP ' + status + '). 복사가 잘 됐는지 확인해줘.');
+    }
+    var head;
+    if (status === 400) head = '요청이 거부됐어 (HTTP 400)';
+    else if (status === 401) head = '키가 유효하지 않아 (HTTP 401)';
+    else if (status === 403) head = '이 키로는 쓸 수 없어 (HTTP 403) · 키 제한이나 API 사용 설정을 확인해줘';
+    else if (status === 404) head = '모델을 찾을 수 없어 (HTTP 404)';
+    else if (status === 429) head = '무료 사용량을 다 썼어 (HTTP 429) · 잠시 뒤 다시 해봐';
+    else if (status >= 500) head = '구글 서버가 잠시 불안정해 (HTTP ' + status + ')';
+    else if (status) head = '요청에 실패했어 (HTTP ' + status + ')';
+    else head = '요청에 실패했어';
+    var err = new Error(head + (detail ? ' — ' + detail.slice(0, 140) : ''));
+    err.status = status;
+    return err;
+  }
+
+  /* ---- 응답 스키마 ---- */
+  var AI_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+      title: { type: 'STRING' },
+      examDate: { type: 'STRING' },
+      avail: { type: 'ARRAY', items: { type: 'INTEGER' } },
+      subjects: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING' },
+            priority: { type: 'INTEGER' },
+            items: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  name: { type: 'STRING' },
+                  unit: { type: 'STRING' },
+                  total: { type: 'NUMBER' },
+                  minutesPerUnit: { type: 'INTEGER' }
+                },
+                required: ['name', 'total', 'minutesPerUnit']
+              }
+            }
+          },
+          required: ['name', 'items']
+        }
+      },
+      routines: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { title: { type: 'STRING' }, minutes: { type: 'INTEGER' }, days: { type: 'ARRAY', items: { type: 'INTEGER' } } },
+          required: ['title', 'minutes']
+        }
+      },
+      fixedEvents: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { title: { type: 'STRING' }, type: { type: 'STRING' }, weekday: { type: 'INTEGER' }, date: { type: 'STRING' }, minutes: { type: 'INTEGER' } },
+          required: ['title', 'minutes']
+        }
+      },
+      studyStats: {
+        type: 'OBJECT',
+        properties: {
+          weekdayAverageMinutes: { type: 'INTEGER' },
+          weekendAverageMinutes: { type: 'INTEGER' },
+          subjectShares: {
+            type: 'ARRAY',
+            items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, minutes: { type: 'INTEGER' }, share: { type: 'NUMBER' } } }
+          }
+        }
+      },
+      assumptions: { type: 'ARRAY', items: { type: 'STRING' } },
+      sources: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { kind: { type: 'STRING' }, label: { type: 'STRING' }, notes: { type: 'ARRAY', items: { type: 'STRING' } } },
+          required: ['label']
+        }
+      }
+    },
+    required: ['subjects']
+  };
+
+  function aiPrompt() {
+    var today = todayISO();
+    var labels = AI.files.map(function (f, i) { return (i + 1) + ') ' + f.label; }).join('\n');
+    return [
+      '너는 한국 고등학생의 공부 플래너를 대신 채워 주는 도우미다.',
+      '오늘은 ' + fmtDate(today) + '이다.',
+      '아래 사진·PDF와 메모를 읽고 공부 플래너(시험 이름·디데이·요일별 공부 가능 시간·과목별 분량·매일 루틴·고정 일정)를 채울 정보를 뽑아라.',
+      '',
+      '읽을 자료:',
+      labels || '(첨부 없음)',
+      AI.text.trim() ? '\n사용자가 적은 메모:\n"""\n' + AI.text.trim() + '\n"""' : '',
+      '',
+      '규칙:',
+      '1) 열품타 같은 공부 시간 앱 화면이면 요일별·평일/주말 평균 공부 시간과 과목별 비중을 읽어 avail(월~일, 분)과 studyStats에 반영한다. 잔디·히트맵이면 색이 진한 칸을 공부한 시간으로 본다.',
+      '2) 기존 플래너 사진/PDF(모트모트, 굿노트, 종이 플래너)면 시험 이름과 날짜, 과목별 교재·단원, 단위(강·쪽·지문·회·문제), 개수, 1단위 소요 시간을 뽑는다.',
+      '3) 이미지에 적힌 글자는 그대로 살리고, 읽을 수 없거나 비어 있는 값만 추정한다. 추정한 값은 assumptions에 "무엇을 어떻게 추정했는지" 한 줄씩 적는다.',
+      '4) avail은 정수 7개(월요일부터, 분 단위)다. 하루 공부 시간이 자료에 없으면 0으로 두지 말고 평일 180분·주말 240분 근처에서 추정하고 assumptions에 적는다.',
+      '5) examDate는 YYYY-MM-DD. 연도가 없으면 오늘 이후 가장 가까운 그 날짜로 정한다. 시험 날짜를 전혀 알 수 없으면 빈 문자열로 두고 assumptions에 적는다.',
+      '6) subjects[].items[].minutesPerUnit은 1단위에 걸리는 분(정수). 자료에 없으면 단위별 평균(강 50, 쪽 10, 지문 15, 회 20, 문제 5, 단원 40)으로 추정하고 assumptions에 적는다.',
+      '7) routines는 "매일 영단어 30분"처럼 날마다 반복하는 일, fixedEvents는 "매주 수요일 학원", "12월 20일 수행평가"처럼 정해진 날 하는 일이다.',
+      '8) sources에는 자료마다 무엇을 읽었는지 2~4줄로 적는다. 읽지 못한 자료는 그렇다고 적는다.',
+      '9) 확실하지 않은 것을 지어내지 말고, 모르는 항목은 비워 두고 assumptions에 남긴다.',
+      '10) 과목 이름은 짧게(국어, 수학, 영어, 한국사, 물리학…). 같은 과목의 교재·단원은 items로 묶는다.'
+    ].filter(Boolean).join('\n');
+  }
+
+  function aiParts() {
+    var parts = [];
+    AI.files.forEach(function (f) {
+      var b64 = String(f.dataUrl || '').split(',')[1] || '';
+      if (b64) parts.push({ inline_data: { mime_type: f.mime || 'image/jpeg', data: b64 } });
+    });
+    parts.push({ text: aiPrompt() });
+    return parts;
+  }
+
+  function aiPost(m, parts, gc) {
+    return fetch(AI_API + '/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent((AI.key || '').trim()), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: gc })
+    }).then(function (res) {
+      return res.text().then(function (text) { return { ok: res.ok, status: res.status, text: text }; });
+    });
+  }
+
+  function aiReadCandidate(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error('구글 응답을 이해하지 못했어 (HTTP 200).'); }
+    var cand = (data.candidates || [])[0];
+    var out = ((cand && cand.content && cand.content.parts) || [])
+      .filter(function (p) { return p && !p.thought; })
+      .map(function (p) { return p.text || ''; }).join('').trim();
+    if (!out) {
+      var why = cand && cand.finishReason;
+      if (why === 'SAFETY' || why === 'PROHIBITED_CONTENT') throw new Error('사진이 안전 필터에 걸렸어. 다른 사진으로 해봐.');
+      if (why === 'MAX_TOKENS') throw new Error('자료가 너무 많아 응답이 잘렸어. 사진을 줄여서 다시 해봐.');
+      var blocked = (data.promptFeedback && data.promptFeedback.blockReason) || '';
+      throw new Error('모델이 빈 응답을 보냈어' + (blocked ? ' (' + blocked + ')' : '') + '. 다시 시도해봐.');
+    }
+    out = out.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    var obj = null;
+    try { obj = JSON.parse(out); } catch (e) {
+      var a = out.indexOf('{'), b = out.lastIndexOf('}');
+      if (a >= 0 && b > a) { try { obj = JSON.parse(out.slice(a, b + 1)); } catch (e2) { obj = null; } }
+    }
+    if (!obj || typeof obj !== 'object') throw new Error('읽은 내용을 정리하지 못했어. 다시 시도해봐.');
+    return obj;
+  }
+
+  async function aiCallGemini(parts) {
+    try { await aiEnsureModels(); } catch (e) { /* 목록을 못 받아도 정적 후보로 시도한다 */ }
+    var cands = aiModelCandidates();
+    var lastErr = null;
+    for (var ci = 0; ci < cands.length; ci++) {
+      var m = cands[ci];
+      var stage = 0, retried = false;
+      while (true) {
+        var gc;
+        if (stage === 0) gc = { temperature: 0.1, maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: AI_SCHEMA };
+        else if (stage === 1) gc = { temperature: 0.1, maxOutputTokens: 8192, responseMimeType: 'application/json' };
+        else gc = { temperature: 0.1, maxOutputTokens: 8192 };
+        var r;
+        try {
+          r = await aiPost(m, parts, gc);
+        } catch (netErr) {
+          if (!retried) { retried = true; await aiSleep(900); continue; }
+          throw new Error('네트워크에 연결하지 못했어. 인터넷을 확인해줘.');
+        }
+        if (r.ok) {
+          var out = aiReadCandidate(r.text);
+          aiSetModel(m, AI.modelIsPicked);
+          return out;
+        }
+        var err = aiHttpError(r.status, r.text);
+        if (r.status === 401 || r.status === 403 || /API key not valid|API_KEY_INVALID|API key expired/i.test(r.text)) throw err;
+        if (r.status === 400 && stage < 2) { stage++; continue; }
+        if (r.status === 429 || r.status >= 500) {
+          lastErr = err;
+          if (!retried) { retried = true; await aiSleep(1200); continue; }
+          break;
+        }
+        if (r.status === 404 || r.status === 400) { lastErr = err; break; }
+        throw err;
+      }
+    }
+    throw lastErr || new Error('요청에 실패했어. 잠시 뒤 다시 해봐.');
+  }
+
+  /* ---- 파일(사진·PDF) 읽기 ---- */
+  function aiReadFile(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || '')); };
+      fr.onerror = function () { reject(new Error('사진을 읽지 못했어')); };
+      fr.readAsDataURL(file);
+    });
+  }
+  function aiThumbFromCanvas(c) {
+    var s = Math.min(1, 200 / Math.max(c.width, c.height));
+    var t = document.createElement('canvas');
+    t.width = Math.max(1, Math.round(c.width * s));
+    t.height = Math.max(1, Math.round(c.height * s));
+    t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+    return t.toDataURL('image/jpeg', 0.7);
+  }
+  function aiShrink(dataUrl) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var scale = Math.min(1, AI_MAX_SIDE / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve({ dataUrl: c.toDataURL('image/jpeg', 0.85), thumb: aiThumbFromCanvas(c) });
+      };
+      img.onerror = function () { resolve({ dataUrl: dataUrl, thumb: '' }); };
+      img.src = dataUrl;
+    });
+  }
+  function aiAddImage(file) {
+    return aiReadFile(file).then(aiShrink).then(function (out) {
+      if (AI.files.length >= AI_MAX_FILES) return;
+      AI.files.push({
+        id: id('aif'), kind: 'img', name: file.name || '사진',
+        label: (file.name || '사진').slice(0, 24), mime: 'image/jpeg',
+        dataUrl: out.dataUrl, thumb: out.thumb || out.dataUrl
+      });
+      renderAiThumbs();
+    });
+  }
+  function aiAddPdf(file) {
+    if (!window.pdfjsLib) return Promise.reject(new Error('PDF 기능을 불러오지 못했어. 인터넷을 확인하고 새로고침해줘.'));
+    try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = AI_PDF_WORKER; } catch (e) {}
+    return file.arrayBuffer().then(function (buf) {
+      return window.pdfjsLib.getDocument({ data: buf }).promise;
+    }).then(async function (pdf) {
+      var room = AI_MAX_FILES - AI.files.length;
+      var count = Math.min(pdf.numPages, Math.max(0, room));
+      for (var p = 1; p <= count; p++) {
+        var page = await pdf.getPage(p);
+        var base = page.getViewport({ scale: 1 });
+        var scale = Math.min(2.2, AI_MAX_SIDE / Math.max(base.width, base.height));
+        var vp = page.getViewport({ scale: scale });
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(vp.width));
+        c.height = Math.max(1, Math.round(vp.height));
+        var ctx = c.getContext('2d', { alpha: false });
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        AI.files.push({
+          id: id('aif'), kind: 'pdf', name: file.name || 'PDF', page: p,
+          label: ((file.name || 'PDF').replace(/\.pdf$/i, '')).slice(0, 18) + ' ' + p + '쪽',
+          mime: 'image/jpeg', dataUrl: c.toDataURL('image/jpeg', 0.85), thumb: aiThumbFromCanvas(c)
+        });
+        renderAiThumbs();
+      }
+      if (pdf.numPages > count) AI.error = '한 번에 ' + AI_MAX_FILES + '장까지라 ' + (file.name || 'PDF') + ' ' + count + '쪽까지만 넣었어.';
+    });
+  }
+  function aiAddFiles(list) {
+    var files = Array.prototype.slice.call(list || []);
+    if (!files.length) return Promise.resolve();
+    AI.error = '';
+    var skipped = 0;
+    var chain = Promise.resolve();
+    files.forEach(function (f) {
+      chain = chain.then(function () {
+        if (AI.files.length >= AI_MAX_FILES) { skipped++; return; }
+        var isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+        var isImg = /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name || '');
+        if (isPdf) return aiAddPdf(f).catch(function (e) { AI.error = (f.name || 'PDF') + ': ' + (e.message || 'PDF를 읽지 못했어'); });
+        if (isImg) return aiAddImage(f).catch(function (e) { AI.error = (f.name || '사진') + ': ' + (e.message || '사진을 읽지 못했어'); });
+        AI.error = (f.name || '파일') + '은(는) 넣을 수 없어. 사진이나 PDF만 돼.';
+      });
+    });
+    return chain.then(function () {
+      if (skipped) AI.error = '한 번에 ' + AI_MAX_FILES + '장까지 넣을 수 있어. ' + skipped + '개는 빼뒀어.';
+      renderAiThumbs();
+      var err = $('#aiErr');
+      if (err) err.innerHTML = AI.error ? '<div class="ai-status err">' + esc(AI.error) + '</div>' : '';
+      var next = $('#wizNext');
+      if (next && UI.wiz && UI.wiz.step === 0) renderWizStep();
+    });
+  }
+
+  /* ---- 화면 조각 ---- */
+  function aiCta() {
+    return '<button class="ai-cta" type="button" data-act="ai-open" aria-label="사진·PDF·텍스트로 자동 채우기">' +
+      '<span class="ic" aria-hidden="true">' + I.camera + '</span>' +
+      '<span class="tx"><b>사진·PDF·텍스트로 자동 채우기</b>' +
+      '<small>열품타 캡처, 플래너 사진·PDF, 계획 메모를 AI가 읽어 1~5단계를 채워줘</small></span>' +
+      '<span class="go" aria-hidden="true">' + I.right + '</span></button>';
+  }
+  function aiAppliedBanner() {
+    var res = UI.wiz && UI.wiz.aiSummary;
+    if (!res) return '';
+    var n = (res.assumptions || []).length;
+    return '<button class="ai-cta applied" type="button" data-act="ai-open" aria-label="AI가 읽은 내용 다시 보기">' +
+      '<span class="ic" aria-hidden="true">' + I.spark + '</span>' +
+      '<span class="tx"><b>' + (res.engine === 'local' ? '텍스트에서 채웠어' : '사진·PDF에서 채웠어') + '</b>' +
+      '<small>' + esc(res.title || '내 공부 계획') + ' · 추정 ' + n + '개 · 다시 보기</small></span>' +
+      '<span class="go" aria-hidden="true">' + I.right + '</span></button>';
+  }
+  function aiErrHtml() {
+    return AI.error ? '<div class="ai-status err" id="aiErr">' + esc(AI.error) + '</div>' : '<div id="aiErr"></div>';
+  }
+  function aiFormHtml() {
+    var masked = AI.keyVisible ? 'text' : 'password';
+    return aiErrHtml() +
+      '<div class="field"><label>1. 사진 · PDF 넣기</label>' +
+      '<label class="ai-drop" for="aiFile">' +
+      '<input class="sr" type="file" id="aiFile" accept="image/*,application/pdf" multiple data-ai-file>' +
+      I.camera +
+      '<b>사진 고르기 / PDF 올리기</b>' +
+      '<span>열품타 일간·주간·월간 캡처, 모트모트·굿노트·종이 플래너, PDF 파일</span></label>' +
+      '<div class="tiny muted" id="aiFileMeta" style="margin-top:6px">' + (AI.files.length ? AI.files.length + '장 넣음 · 최대 ' + AI_MAX_FILES + '장' : '아직 없어. 여러 장 한 번에 넣을 수 있어.') + '</div>' +
+      '<div class="ai-thumbs" id="aiThumbs"></div></div>' +
+      '<div class="field"><label for="aiText">2. 계획을 글로 적기 (사진 없이도 돼)</label>' +
+      '<textarea class="input ai-text" id="aiText" rows="4" placeholder="예: 기말고사 12월 20일, 평일 4시간 주말 8시간, 수1 20강 남음(1강 50분), 매일 영단어 30분, 매주 수요일 학원 숙제 1시간">' + esc(AI.text) + '</textarea>' +
+      '<div class="hint">과목·분량(강/쪽/지문/회), 하루 공부 시간, 매일 루틴, 정해진 날 일정을 편하게 적어줘.</div></div>' +
+      '<div class="field"><label for="aiKey">3. Gemini API 키 <span class="tiny muted">(사진·PDF에 필요 · 글로만 채우면 없어도 돼)</span></label>' +
+      '<div class="ai-keyrow">' +
+      '<input class="input" id="aiKey" type="' + masked + '" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza... 로 시작하는 키" value="' + esc(AI.key) + '">' +
+      '<button class="btn sm subtle" type="button" data-act="ai-key-eye">' + (AI.keyVisible ? '가리기' : '보기') + '</button>' +
+      '<button class="btn sm subtle" type="button" data-act="ai-key-test">키 테스트</button></div>' +
+      '<div class="hint">무료 키 발급: <a href="' + AI_KEY_URL + '" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · 키는 이 기기에만 저장되고 서버로 보내지 않아.</div>' +
+      '<div class="ai-status ' + (AI.keyMsg.kind || '') + '" id="aiKeyStatus">' + esc(AI.keyMsg.text || '') + '</div></div>' +
+      '<button class="add-line" type="button" data-act="ai-skip" style="margin-top:2px">직접 하나씩 입력할게 (1단계로)</button>';
+  }
+  function aiResultHtml(res) {
+    var d = UI.wiz.draft;
+    function avg(list) { return list.length ? Math.round(list.reduce(function (a, b) { return a + num(b); }, 0) / list.length) : 0; }
+    var h = aiErrHtml();
+    h += '<div class="feas ok" style="margin-top:0;margin-bottom:12px">' + I.check +
+      '<div>' + (res.engine === 'local'
+        ? 'AI 키 없이 <b>텍스트 패턴</b>으로 채웠어. 사진·PDF까지 읽으려면 위 키를 넣어줘.'
+        : '<b>' + esc(AI.files.length ? '사진·PDF ' + AI.files.length + '장' : '메모') + '</b>을 읽어서 채웠어. 아래 값은 모두 1~5단계에서 고칠 수 있어.') +
+      '</div></div>';
+
+    var srcs = (res.sources || []).slice();
+    if (!srcs.length && AI.files.length) srcs = [{ kind: 'file', label: '사진·PDF ' + AI.files.length + '장', notes: [] }];
+    if (srcs.length) {
+      h += '<div class="field" style="margin-bottom:12px"><label>읽은 내용</label>';
+      srcs.forEach(function (s) {
+        h += '<div class="ai-src"><div class="sh2">' + (s.kind === 'text' ? '메모' : '자료') + ' · ' + esc(s.label || '') + '</div>';
+        if (s.notes && s.notes.length) h += '<ul>' + s.notes.slice(0, 6).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+        h += '</div>';
+      });
+      h += '</div>';
+    }
+
+    var st = res.stats || {};
+    var shares = st.subjectShares || [];
+    if (st.weekdayAverageMinutes || st.weekendAverageMinutes || shares.length) {
+      h += '<div class="card" style="padding:12px;margin-bottom:12px">' +
+        '<div class="sec-title" style="margin-bottom:6px"><h2>' + I.chart + ' 공부 시간 · 과목 비중</h2><span class="sub">읽은 값</span></div>';
+      if (st.weekdayAverageMinutes || st.weekendAverageMinutes) {
+        h += '<div class="kv" style="margin-bottom:4px"><span>평일 평균</span><b>' + fmtMin(st.weekdayAverageMinutes || 0) + '</b></div>' +
+          '<div class="kv"><span>주말 평균</span><b>' + fmtMin(st.weekendAverageMinutes || 0) + '</b></div>';
+      }
+      if (shares.length) {
+        var vals = shares.map(function (x) { return num(x.share) ? (num(x.share) <= 1 ? num(x.share) * 100 : num(x.share)) : num(x.minutes); });
+        var maxV = Math.max.apply(null, vals.concat([1]));
+        h += '<div class="ai-bars">' + shares.map(function (x, i) {
+          return '<div class="r"><span class="nm">' + esc(x.name) + '</span><span class="bb"><i style="width:' + clamp(vals[i] / maxV * 100, 3, 100) + '%"></i></span>' +
+            '<span class="vl">' + (x.minutes ? fmtMinShort(x.minutes) : Math.round(vals[i]) + '%') + '</span></div>';
+        }).join('') + '</div>';
+      }
+      h += '</div>';
+    }
+
+    h += '<div class="summary">' +
+      '<div class="r"><span>시험 이름</span><b>' + esc(d.title || '—') + '</b></div>' +
+      '<div class="r"><span>디데이</span><b>' + esc(d.examDate || '—') + ' (D-' + Math.max(0, daysBetween(todayISO(), d.examDate)) + ')</b></div>' +
+      '<div class="r"><span>평일 / 주말 하루</span><b>' + fmtMin(avg(d.avail.slice(0, 5))) + ' / ' + fmtMin(avg(d.avail.slice(5, 7))) + '</b></div>' +
+      '<div class="r"><span>과목</span><b>' + d.subjects.length + '과목 · ' + d.subjects.reduce(function (a, s) { return a + s.items.length; }, 0) + '개 항목</b></div>' +
+      '<div class="r"><span>매일 루틴</span><b>' + (d.routines.length ? d.routines.length + '개' : '없음') + '</b></div>' +
+      '<div class="r"><span>고정 일정</span><b>' + (d.fixed.length ? d.fixed.length + '개' : '없음') + '</b></div>' +
+      '</div>';
+
+    if (d.subjects.length) {
+      h += '<div class="summary"><div class="r" style="padding-bottom:4px"><b>과목별로 채운 분량</b><span></span></div>' +
+        d.subjects.map(function (s) {
+          var t = s.items.reduce(function (a, it) { return a + num(it.total) * num(it.mpu); }, 0);
+          return '<div class="r"><span>' + esc(s.name) + ' <span class="tiny muted">' +
+            s.items.map(function (it) { return esc(it.name) + ' ' + it.total + it.unit + '×' + it.mpu + '분'; }).join(', ') +
+            '</span></span><b>' + fmtMin(t) + '</b></div>';
+        }).join('') + '</div>';
+    }
+    if (d.routines.length) {
+      h += '<div class="summary"><div class="r" style="padding-bottom:4px"><b>매일 루틴</b><span></span></div>' +
+        d.routines.map(function (r) {
+          return '<div class="r"><span>' + esc(r.title) + (r.days ? ' · ' + r.days.map(function (i) { return WD[i]; }).join('') : ' · 매일') + '</span><b>' + fmtMin(r.minutes) + '</b></div>';
+        }).join('') + '</div>';
+    }
+    if (d.fixed.length) {
+      h += '<div class="summary"><div class="r" style="padding-bottom:4px"><b>고정 일정</b><span></span></div>' +
+        d.fixed.map(function (f) {
+          return '<div class="r"><span>' + esc(f.title) + ' · ' + (f.type === 'date' ? fmtDateShort(f.date) : WD[num(f.weekday)] + '요일') + '</span><b>' + fmtMin(f.minutes) + '</b></div>';
+        }).join('') + '</div>';
+    }
+    if ((res.assumptions || []).length) {
+      h += '<div class="ai-assume"><b>추정한 값 ' + res.assumptions.length + '개</b><ul>' +
+        res.assumptions.slice(0, 8).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>';
+    }
+    h += '<button class="btn primary block" type="button" data-act="ai-goto" data-v="5" style="margin-top:12px">바로 확인(5단계)으로</button>' +
+      '<div class="hint" style="text-align:center">1단계부터 하나씩 확인해도 돼. 아래 “1단계부터 보기”를 눌러.</div>';
+    return h;
+  }
+  function aiPanel() {
+    if (AI.busy) {
+      return '<div class="wiz-step-lbl">AI 자동 채우기</div>' +
+        '<h3 class="wiz-title">읽는 중…</h3>' +
+        '<p class="wiz-desc">' + (AI.files.length ? '사진·PDF ' + AI.files.length + '장' : '메모') + '을 읽고 있어. 잠시만 기다려줘.</p>' +
+        '<div class="ai-busy"><span class="ai-spin" aria-hidden="true"></span><div>' + esc(AI.phase || '읽고 있어…') + '</div></div>';
+    }
+    if (AI.result) {
+      return '<div class="wiz-step-lbl">AI 자동 채우기</div>' +
+        '<h3 class="wiz-title">이렇게 읽었어</h3>' +
+        '<p class="wiz-desc">읽은 내용과 추정한 값을 나눠서 보여줄게. 아래에서 1단계부터 확인하거나 바로 5단계로 가면 돼.</p>' +
+        aiResultHtml(AI.result);
+    }
+    return '<div class="wiz-step-lbl">AI 자동 채우기</div>' +
+      '<h3 class="wiz-title">사진·PDF·텍스트를 읽어 채울게</h3>' +
+      '<p class="wiz-desc">열품타 공부시간 캡처, 기존 플래너 사진·PDF, 계획 메모를 넣어줘. 읽은 내용과 추정한 값을 나눠서 보여줄게.</p>' +
+      aiFormHtml();
+  }
+  function renderAiThumbs() {
+    var wrap = $('#aiThumbs');
+    if (wrap) {
+      wrap.innerHTML = AI.files.map(function (f) {
+        return '<div class="ai-thumb"><img src="' + (f.thumb || f.dataUrl) + '" alt="' + esc(f.label) + '">' +
+          '<button class="del" type="button" data-act="ai-del-file" data-id="' + f.id + '" aria-label="' + esc(f.label) + ' 빼기">×</button>' +
+          '<span class="tg">' + esc(f.label) + '</span></div>';
+      }).join('');
+    }
+    var meta = $('#aiFileMeta');
+    if (meta) meta.textContent = AI.files.length ? AI.files.length + '장 넣음 · 최대 ' + AI_MAX_FILES + '장' : '아직 없어. 여러 장 한 번에 넣을 수 있어.';
+  }
+  function renderAiKeyStatus() {
+    var el = $('#aiKeyStatus');
+    if (!el) return;
+    el.className = 'ai-status ' + (AI.keyMsg.kind || '');
+    el.textContent = AI.keyMsg.text || '';
+  }
+
+  /* ---- 키 확인 ---- */
+  async function aiTestKey() {
+    var key = (AI.key || '').trim();
+    if (!key) { AI.keyMsg = { kind: 'err', text: '키를 먼저 넣어줘.' }; renderAiKeyStatus(); return; }
+    AI.keyMsg = { kind: '', text: '키를 확인하는 중…' };
+    renderAiKeyStatus();
+    try {
+      var avail = await aiFetchModels(key);
+      try { localStorage.setItem(AI_LS_KEY, key); } catch (e) {}
+      AI.keyMsg = { kind: 'ok', text: '키가 정상이야. 쓸 수 있는 모델 ' + avail.length + '개 중 ' + AI.model + ' 모델을 쓸게.' };
+      toast('Gemini 연결됐어 · ' + AI.model);
+    } catch (err) {
+      AI.keyMsg = { kind: 'err', text: (err && err.message) || '키를 확인하지 못했어.' };
+    }
+    renderAiKeyStatus();
+  }
+
+  /* ---- 결과 → 마법사 상태 ---- */
+  var AI_UNIT_DEFAULT_MPU = { '강': 50, '쪽': 10, '지문': 15, '회': 20, '문제': 5, '문항': 5, '단원': 40, '개': 20, '권': 60, '세트': 30, '모의고사': 60 };
+  function aiNormUnit(u) {
+    var s = String(u || '').trim();
+    if (!s) return '회';
+    if (/페이지|page|p$/i.test(s)) return '쪽';
+    if (/문항/.test(s)) return '문제';
+    if (/세트/.test(s)) return '회';
+    return s.slice(0, 2);
+  }
+  function aiNormalize(raw, engine) {
+    raw = raw || {};
+    var out = {
+      engine: engine, title: '', examDate: '', avail: null, subjects: [], routines: [], fixed: [],
+      stats: null, assumptions: [], sources: []
+    };
+    out.assumptions = (Array.isArray(raw.assumptions) ? raw.assumptions : []).map(function (a) { return String(a || '').trim().slice(0, 160); }).filter(Boolean);
+    out.sources = (Array.isArray(raw.sources) ? raw.sources : []).map(function (s) {
+      return {
+        kind: String((s && s.kind) || 'file'),
+        label: String((s && s.label) || '').slice(0, 40),
+        notes: (Array.isArray(s && s.notes) ? s.notes : []).map(function (n) { return String(n || '').slice(0, 120); }).filter(Boolean)
+      };
+    }).filter(function (s) { return s.label; });
+
+    out.title = String(raw.title || '').trim().slice(0, 40);
+    var ed = String(raw.examDate || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ed) && daysBetween(todayISO(), ed) >= 1) out.examDate = ed;
+    else if (ed) out.assumptions.push('시험 날짜(' + ed + ')를 오늘 이후로 읽지 못해 기본 날짜를 그대로 뒀어.');
+
+    var av = Array.isArray(raw.avail) ? raw.avail.map(function (v) { return clamp(Math.round(num(v)), 0, 720); }) : [];
+    if (av.length === 7 && av.reduce(function (a, b) { return a + b; }, 0) >= 30) out.avail = av;
+    else if (av.length) out.assumptions.push('요일별 공부 시간을 충분히 읽지 못해 기본값(평일 3시간·주말 4시간)을 그대로 뒀어.');
+
+    (Array.isArray(raw.subjects) ? raw.subjects : []).forEach(function (s) {
+      var name = String((s && s.name) || '').trim().slice(0, 16);
+      if (!name) return;
+      var items = (Array.isArray(s && s.items) ? s.items : []).map(function (it) {
+        var iname = String((it && it.name) || '').trim().slice(0, 40) || name;
+        var unit = aiNormUnit(it && it.unit);
+        var total = Math.round(num(it && it.total));
+        var mpu = Math.round(num(it && it.minutesPerUnit));
+        if (total <= 0) return null;
+        if (mpu <= 0) {
+          mpu = AI_UNIT_DEFAULT_MPU[unit] || 30;
+          out.assumptions.push('‘' + iname + '’ 1' + unit + '에 걸리는 시간을 ' + mpu + '분으로 추정했어.');
+        }
+        return { name: iname, unit: unit, total: total, mpu: clamp(mpu, 1, 600) };
+      }).filter(Boolean);
+      if (!items.length) return;
+      out.subjects.push({ name: name, prio: clamp(Math.round(num(s.priority) || 2), 1, 3), items: items });
+    });
+    if (out.subjects.length > 8) out.subjects = out.subjects.slice(0, 8);
+
+    (Array.isArray(raw.routines) ? raw.routines : []).forEach(function (r) {
+      var title = String((r && r.title) || '').trim().slice(0, 24);
+      var mins = Math.round(num(r && r.minutes));
+      if (!title || mins <= 0) return;
+      var days = Array.isArray(r && r.days) ? r.days.map(Number).filter(function (n) { return n >= 0 && n < 7; }) : null;
+      if (days && (!days.length || days.length === 7)) days = null;
+      out.routines.push({ title: title, minutes: clamp(mins, 5, 600), days: days });
+    });
+    if (out.routines.length > 8) out.routines = out.routines.slice(0, 8);
+
+    (Array.isArray(raw.fixedEvents) ? raw.fixedEvents : []).forEach(function (f) {
+      var title = String((f && f.title) || '').trim().slice(0, 24);
+      var mins = Math.round(num(f && f.minutes)) || 60;
+      if (!title) return;
+      var type = String((f && f.type) || '').toLowerCase() === 'date' ? 'date' : 'weekly';
+      var date = String((f && f.date) || '').trim();
+      if (type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      out.fixed.push({
+        title: title, type: type,
+        weekday: clamp(Math.round(num(f && f.weekday)), 0, 6),
+        date: type === 'date' ? date : '', minutes: clamp(mins, 5, 600)
+      });
+    });
+    if (out.fixed.length > 8) out.fixed = out.fixed.slice(0, 8);
+
+    var st = raw.studyStats || {};
+    var shares = (Array.isArray(st.subjectShares) ? st.subjectShares : []).map(function (x) {
+      return { name: String((x && x.name) || '').trim().slice(0, 16), minutes: Math.round(num(x && x.minutes)), share: num(x && x.share) };
+    }).filter(function (x) { return x.name; }).slice(0, 8);
+    if (num(st.weekdayAverageMinutes) || num(st.weekendAverageMinutes) || shares.length) {
+      out.stats = {
+        weekdayAverageMinutes: clamp(Math.round(num(st.weekdayAverageMinutes)), 0, 1440),
+        weekendAverageMinutes: clamp(Math.round(num(st.weekendAverageMinutes)), 0, 1440),
+        subjectShares: shares
+      };
+    }
+    return out;
+  }
+
+  function aiApplyResult(res) {
+    var d = UI.wiz && UI.wiz.draft;
+    if (!d || !res) return;
+    if (res.title) d.title = res.title;
+    if (res.examDate) d.examDate = res.examDate;
+    if (res.avail) d.avail = res.avail.slice();
+    if (res.subjects.length) {
+      // 같은 이름의 기존 과목·항목이 있으면 id와 진도(done)를 살린다 (수정할 때 기록 보존)
+      var oldSubs = {};
+      (d.subjects || []).forEach(function (s) {
+        var key = String(s.name || '').replace(/\s+/g, '').toLowerCase();
+        if (!key) return;
+        var items = {};
+        (s.items || []).forEach(function (it) { items[String(it.name || '').replace(/\s+/g, '').toLowerCase()] = it; });
+        oldSubs[key] = { s: s, items: items };
+      });
+      d.subjects = res.subjects.map(function (s, i) {
+        var old = oldSubs[String(s.name).replace(/\s+/g, '').toLowerCase()];
+        return {
+          id: old ? old.s.id : id('s'), name: s.name,
+          color: old ? old.s.color : COLORS[i % COLORS.length], prio: s.prio || 2,
+          items: s.items.map(function (it) {
+            var pi = old ? old.items[String(it.name).replace(/\s+/g, '').toLowerCase()] : null;
+            return { id: pi ? pi.id : id('i'), name: it.name, unit: it.unit, total: it.total, mpu: it.mpu, done: pi ? num(pi.done) : 0 };
+          })
+        };
+      });
+    }
+    if (res.routines.length) {
+      d.routines = res.routines.map(function (r) { return { id: id('r'), title: r.title, minutes: r.minutes, days: r.days ? r.days.slice() : null }; });
+    }
+    if (res.fixed.length) {
+      d.fixed = res.fixed.map(function (f) { return { id: id('f'), title: f.title, type: f.type, weekday: f.weekday, date: f.date, minutes: f.minutes }; });
+    }
+    UI.wiz.aiSummary = res;
+  }
+
+  /* ---- 텍스트 로컬 파서: 키 없이도 메모만으로 채운다 ---- */
+  function aiLocalSubjectOf(name) {
+    var n = String(name || '');
+    if (/국어|비문학|문학|독서|화작|언매|고전|문법/.test(n)) return '국어';
+    if (/수학|수1|수2|수상|수하|미적|확통|기하|공통수학|수Ⅰ|수Ⅱ/.test(n)) return '수학';
+    if (/영어|영단어|단어|듣기|독해|구문|어휘/.test(n)) return '영어';
+    if (/한국사/.test(n)) return '한국사';
+    if (/물리|화학|생물|생명|지구과학|통합과학|과학/.test(n)) return '과학';
+    if (/사회|사탐|윤리|세계사|지리|경제|정치|법/.test(n)) return '사회';
+    if (/일본어|중국어|한문|제2외국어/.test(n)) return '제2외국어';
+    return '';
+  }
+  function aiParseTextLocally(text) {
+    var src = String(text || '');
+    var res = {
+      engine: 'local', title: '', examDate: '', avail: null, subjects: [], routines: [], fixed: [],
+      stats: null, assumptions: [], sources: [{ kind: 'text', label: '적어준 메모', notes: [] }]
+    };
+    var notes = res.sources[0].notes;
+    var m;
+
+    var mTitle = /(중간고사|기말고사|[69]월\s*모평|모의고사|수능|학평|전국연합|내신)/.exec(src);
+    if (mTitle) res.title = mTitle[1].replace(/\s+/g, ' ');
+
+    var y = Number(todayISO().slice(0, 4));
+    if ((m = /(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(src))) res.examDate = m[1] + '-' + pad2(+m[2]) + '-' + pad2(+m[3]);
+    else if ((m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(src))) {
+      var cand = y + '-' + pad2(+m[1]) + '-' + pad2(+m[2]);
+      if (daysBetween(todayISO(), cand) < 1) cand = (y + 1) + '-' + pad2(+m[1]) + '-' + pad2(+m[2]);
+      res.examDate = cand;
+    } else if ((m = /D\s*-\s*(\d{1,3})/.exec(src))) res.examDate = addDays(todayISO(), +m[1]);
+    if (res.examDate && daysBetween(todayISO(), res.examDate) >= 1) {
+      if (!mTitle) res.title = '공부 계획';
+    } else res.examDate = '';
+
+    var avail = [null, null, null, null, null, null, null];
+    function setDays(list, mins) { list.forEach(function (i) { avail[i] = mins; }); }
+    var weekdays = [0, 1, 2, 3, 4], weekend = [5, 6];
+    var reW = /(평일|주중)\s*(?:에는|은|는)?\s*(?:하루|매일)?\s*(\d+(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/g;
+    while ((m = reW.exec(src))) {
+      var wm = Math.round(parseFloat(m[2]) * 60 + (m[3] ? +m[3] : 0));
+      setDays(weekdays, wm);
+      notes.push('평일 하루 ' + fmtMin(wm) + '으로 읽었어.');
+    }
+    var reE = /(주말)\s*(?:에는|은|는)?\s*(?:하루|매일)?\s*(\d+(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/g;
+    while ((m = reE.exec(src))) {
+      var em = Math.round(parseFloat(m[2]) * 60 + (m[3] ? +m[3] : 0));
+      setDays(weekend, em);
+      notes.push('주말 하루 ' + fmtMin(em) + '으로 읽었어.');
+    }
+    var reD = /매일\s*(?:하루)?\s*(\d+(?:\.\d+)?)\s*시간(?:\s*(\d{1,2})\s*분)?/g;
+    while ((m = reD.exec(src))) {
+      var dm = Math.round(parseFloat(m[1]) * 60 + (m[2] ? +m[2] : 0));
+      setDays([0, 1, 2, 3, 4, 5, 6], dm);
+      notes.push('매일 ' + fmtMin(dm) + '으로 읽었어.');
+    }
+    var reWD = /(월|화|수|목|금|토|일)\s*요일?\s*(?:은|는)?\s*(\d+(?:\.\d+)?)\s*시간/g;
+    while ((m = reWD.exec(src))) {
+      var di = ['월', '화', '수', '목', '금', '토', '일'].indexOf(m[1]);
+      if (di >= 0) { avail[di] = Math.round(parseFloat(m[2]) * 60); notes.push(WD[di] + '요일 ' + fmtMin(avail[di]) + '으로 읽었어.'); }
+    }
+    var known = avail.filter(function (v) { return v != null; });
+    if (known.length) {
+      var mean = Math.round(known.reduce(function (a, b) { return a + b; }, 0) / known.length);
+      avail = avail.map(function (v) { return v == null ? mean : v; });
+      if (known.length < 7) res.assumptions.push('시간을 안 적은 요일은 적어준 요일 평균(' + fmtMin(mean) + ')으로 채웠어.');
+      res.avail = avail;
+    }
+
+    /* 항목·루틴 */
+    var segments = src.split(/[\n,、;·]+|\s+그리고\s+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var subjMap = {};
+    segments.forEach(function (seg) {
+      var clean = seg.replace(/^[-•*\s]+/, '').trim();
+      if (!clean) return;
+      var minsM = /(\d{1,3})\s*분/.exec(clean);
+      var countM = /(\d+(?:\.\d+)?)\s*(강|쪽|페이지|지문|회|문제|문항|단원|개|권|세트)/.exec(clean);
+      var isDaily = /매일|날마다|매일매일/.test(clean);
+      if (isDaily && minsM && !countM) {
+        var rt = clean.replace(/매일|날마다|매일매일|하루도/g, ' ').replace(/\d{1,3}\s*분(?:씩|정도|동안)?/g, ' ')
+          .replace(/(은|는|이|가|을|를|도|만|정도|하기|해야|해|씩)/g, ' ').replace(/\s+/g, ' ').trim();
+        if (rt) {
+          res.routines.push({ title: rt.slice(0, 20), minutes: clamp(+minsM[1], 5, 300), days: null });
+          notes.push('매일 ' + rt + ' ' + minsM[1] + '분을 루틴으로 넣었어.');
+          return;
+        }
+      }
+      if (!countM) return;
+      var total = Math.round(parseFloat(countM[1]));
+      var unit = aiNormUnit(countM[2]);
+      var mpu = 0;
+      var mpuM = /(?:1|한)\s*(?:강|쪽|지문|회|문제|문항|단원|개|권|세트)?\s*(?:당|에|씩)?\s*(\d{1,3})\s*분/.exec(clean);
+      if (mpuM) mpu = +mpuM[1];
+      else if (minsM && minsM.index > countM.index) mpu = +minsM[1];
+      var nameRaw = clean.slice(0, countM.index)
+        .replace(/(은|는|이|가|을|를|의|도|만|부터|까지|정도|분량|남음|남았|남아|완료|해야|하기|있음|있어)\s*$/g, '')
+        .replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+      nameRaw = nameRaw.replace(/(은|는|이|가|을|를|의|도|만|정도|분량|남음|남았|남아|완료|해야|하기|있음|있어)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!nameRaw) return;
+      var subjName = aiLocalSubjectOf(nameRaw) || nameRaw.split(/\s+/)[0];
+      var itemName = nameRaw;
+      if (!itemName) itemName = subjName;
+      var est = false;
+      if (mpu <= 0) { mpu = AI_UNIT_DEFAULT_MPU[unit] || 30; est = true; }
+      if (!subjMap[subjName]) subjMap[subjName] = { name: subjName, prio: 2, items: [] };
+      subjMap[subjName].items.push({ name: itemName.slice(0, 40), unit: unit, total: total, mpu: clamp(mpu, 1, 600) });
+      notes.push(seg.trim() + ' → ' + subjName + ' · ' + itemName + ' ' + total + unit + ' × ' + mpu + '분');
+      if (est) res.assumptions.push('‘' + itemName + '’ 1' + unit + '에 걸리는 시간을 ' + mpu + '분으로 추정했어.');
+    });
+    res.subjects = Object.keys(subjMap).map(function (k) { return subjMap[k]; });
+
+    /* 매주·특정 날짜 일정 */
+    var reFix = /매주\s*(월|화|수|목|금|토|일)\s*요일?\s*([^,\n]+?)(?:\s*(\d{1,3})\s*분)?(?=$|,|\n)/g;
+    while ((m = reFix.exec(src))) {
+      var idx = ['월', '화', '수', '목', '금', '토', '일'].indexOf(m[1]);
+      var t = String(m[2] || '').replace(/(은|는|이|가|을|를|에|에서|정도)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (idx >= 0 && t) res.fixed.push({ title: t.slice(0, 20), type: 'weekly', weekday: idx, date: '', minutes: m[3] ? clamp(+m[3], 5, 600) : 60 });
+    }
+
+    if (!res.title) res.title = '내 공부 계획';
+    if (!res.subjects.length) res.assumptions.push('과목·분량은 메모에서 찾지 못했어. “수1 20강 남음(1강 50분)”처럼 단위와 개수를 적어주면 읽을 수 있어.');
+    res.assumptions.push('키 없이 글자 패턴으로만 읽었어. 사진·PDF도 읽히려면 Gemini API 키를 넣어줘.');
+    return res;
+  }
+
+  /* ---- 분석 실행 ---- */
+  async function aiRunImport() {
+    if (AI.busy) return;
+    AI.error = '';
+    AI.result = null;
+    if (UI.wiz) UI.wiz.aiSummary = null;
+    var text = String(AI.text || '').trim();
+    if (!AI.files.length && !text) {
+      AI.error = '사진·PDF를 넣거나 계획을 글로 적어줘.';
+      renderWizStep();
+      return;
+    }
+    var key = (AI.key || '').trim();
+    if (!key) {
+      if (AI.files.length) {
+        AI.error = '사진·PDF를 읽으려면 Gemini API 키가 필요해. 무료 키를 넣거나, 글로만 적으면 키 없이도 채울 수 있어.';
+        renderWizStep();
+        return;
+      }
+      AI.result = aiParseTextLocally(text);
+      aiApplyResult(AI.result);
+      renderWizStep();
+      toast('적어준 글로 1~5단계를 채웠어. 확인해봐.');
+      return;
+    }
+    AI.busy = true;
+    AI.phase = AI.files.length ? '사진·PDF ' + AI.files.length + '장을 읽고 있어…' : '적어준 내용을 정리하고 있어…';
+    renderWizStep();
+    try {
+      var raw = await aiCallGemini(aiParts());
+      var res = aiNormalize(raw, 'ai');
+      if (!res.subjects.length && !res.routines.length) {
+        throw new Error('자료에서 공부할 과목·분량을 찾지 못했어. 사진이 흐리면 밝게 다시 찍거나, “수1 20강 남음(1강 50분)”처럼 글로 적어줘.');
+      }
+      AI.result = res;
+      aiApplyResult(res);
+      AI.busy = false;
+      AI.phase = '';
+      renderWizStep();
+      toast('읽은 내용으로 1~5단계를 채웠어.');
+    } catch (err) {
+      AI.busy = false;
+      AI.phase = '';
+      AI.error = (err && err.message) || '분석하지 못했어. 잠시 뒤 다시 해봐.';
+      renderWizStep();
+    }
+  }
+
+  function aiResetWork() {
+    AI.files = [];
+    AI.text = '';
+    AI.result = null;
+    AI.busy = false;
+    AI.phase = '';
+    AI.error = '';
+    AI.keyMsg = { kind: '', text: '' };
+    AI.keyVisible = false;
+    if (UI.wiz) UI.wiz.aiSummary = null;
+  }
+
   /* ================= events ================= */
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-act], [data-view]');
@@ -1535,6 +2474,29 @@
     var pl = active();
     switch (act) {
       case 'new-plan': startWizard(null); break;
+      case 'new-plan-ai': startWizard(null, true); break;
+      case 'ai-open':
+        if (!UI.wiz) break;
+        UI.wiz.step = 0; renderWizStep(); break;
+      case 'ai-skip':
+        if (!AI.result) aiResetWork();
+        wizSetStep(1); break;
+      case 'ai-run': aiRunImport(); break;
+      case 'ai-reset':
+        AI.result = null; AI.error = '';
+        if (UI.wiz) UI.wiz.aiSummary = null;
+        renderWizStep(); break;
+      case 'ai-goto': wizSetStep(num(t.dataset.v) || 1); break;
+      case 'ai-noop': break;
+      case 'ai-key-eye':
+        AI.keyVisible = !AI.keyVisible;
+        var kIn = $('#aiKey');
+        if (kIn) { kIn.type = AI.keyVisible ? 'text' : 'password'; t.textContent = AI.keyVisible ? '가리기' : '보기'; }
+        break;
+      case 'ai-key-test': aiTestKey(); break;
+      case 'ai-del-file':
+        AI.files = AI.files.filter(function (f) { return f.id !== t.dataset.id; });
+        renderAiThumbs(); break;
       case 'edit-plan': if (pl) startWizard(pl); break;
       case 'open-planners': openPlannerSheet(); break;
       case 'switch-plan':
@@ -1655,6 +2617,8 @@
 
   document.addEventListener('input', function (e) {
     var t = e.target;
+    if (t.id === 'aiText') { AI.text = t.value; return; }
+    if (t.id === 'aiKey') { AI.key = t.value; AI.keyMsg = { kind: '', text: '' }; return; }
     var f = t.dataset && t.dataset.f;
     if (!f || !UI.wiz) return;
     var d = UI.wiz.draft;
@@ -1701,6 +2665,8 @@
 
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.dataset && 'aiFile' in t.dataset) { aiAddFiles(t.files); t.value = ''; return; }
+    if (t.id === 'aiKey') { try { localStorage.setItem(AI_LS_KEY, String(AI.key || '').trim()); } catch (e2) {} return; }
     if (t.dataset && t.dataset.f === 'fixedWeekday') {
       var fixedEl = t.closest('[data-fixed]');
       if (fixedEl && UI.wiz) {
@@ -1758,7 +2724,9 @@
     normalizePlanner: normalizePlanner, draftToPlanner: draftToPlanner,
     newDraft: newDraft, render: render, save: save, sync: sync, UI: UI,
     setView: setView, openWizard: openWizard, startWizard: startWizard,
-    openAuth: openAuth, toggleBlock: toggleBlock, dayDone: dayDone, dayPlanned: dayPlanned
+    openAuth: openAuth, toggleBlock: toggleBlock, dayDone: dayDone, dayPlanned: dayPlanned,
+    ai: AI, aiParseTextLocally: aiParseTextLocally, aiNormalize: aiNormalize,
+    aiApplyResult: aiApplyResult, aiFetchModels: aiFetchModels, aiResetWork: aiResetWork
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
