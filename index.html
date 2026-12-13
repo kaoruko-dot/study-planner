@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>공부 플래너 — D-Day까지 하루 공부 계획</title>
+<meta name="description" content="시험 이름과 디데이, 요일별 공부 가능 시간, 과목별 분량과 소요 시간, 매일 루틴과 고정 일정을 넣으면 D-Day까지 하루 공부 계획을 자동으로 짜 주는 공부 플래너. 로그인 없이 기기에 저장하고, 계정으로 기기 간 실시간 동기화.">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="공부 플래너">
+<meta name="theme-color" content="#3b34c4">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap hrow">
+    <a class="brand" href="./" id="brandHome" aria-label="공부 플래너 홈">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15.5H6.5A2.5 2.5 0 0 0 4 21z"/>
+          <path d="M8 7.5h7M8 11h5"/>
+        </svg>
+      </span>
+      <span class="txt">
+        <b id="brandTitle">공부 플래너</b>
+        <small id="brandSub">D-Day까지 하루 공부 계획</small>
+      </span>
+    </a>
+    <div class="hact">
+      <span class="ddbadge" id="ddBadge" hidden>D-0</span>
+      <button class="hbtn" id="syncPill" data-state="off" type="button" aria-label="계정 · 동기화">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="lbl" id="syncLabel">기기에만 저장</span>
+        <span class="lbl-s" id="syncLabelS">로그인</span>
+      </button>
+      <button class="hbtn primary" id="newPlanBtn" type="button" aria-label="새 플래너 제작">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="lbl">플래너 제작</span>
+      </button>
+      <button class="iconbtn" id="helpBtn" type="button" aria-label="도움말">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1.1-1.4 2.1v.3"/><circle cx="12" cy="17.6" r="1.1" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="화면 선택">
+  <div class="inner">
+    <button type="button" data-view="today" class="on" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg>
+      오늘
+    </button>
+    <button type="button" data-view="cal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
+      캘린더
+    </button>
+    <button type="button" data-view="subj">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H12v16H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M20 6.5A2.5 2.5 0 0 0 17.5 4H12v16h5.5A2.5 2.5 0 0 1 20 22z"/></svg>
+      과목
+    </button>
+    <button type="button" data-view="stats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      통계
+    </button>
+  </div>
+</nav>
+
+<main class="wrap" id="main">
+  <section id="viewToday" aria-label="오늘의 공부"></section>
+  <section id="viewCal" aria-label="캘린더" hidden></section>
+  <section id="viewSubj" aria-label="과목별 진도" hidden></section>
+  <section id="viewStats" aria-label="공부 통계" hidden></section>
+  <section id="viewEmpty" aria-label="플래너 시작" hidden></section>
+</main>
+
+<nav class="bottomnav" aria-label="화면 선택">
+  <div class="row">
+    <button type="button" data-view="today" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg>
+      오늘
+    </button>
+    <button type="button" data-view="cal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
+      캘린더
+    </button>
+    <button type="button" data-view="subj">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H12v16H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M20 6.5A2.5 2.5 0 0 0 17.5 4H12v16h5.5A2.5 2.5 0 0 1 20 22z"/></svg>
+      과목
+    </button>
+    <button type="button" data-view="stats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      통계
+    </button>
+  </div>
+</nav>
+
+<div id="toastWrap" aria-live="polite"></div>
+<div id="layer"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
