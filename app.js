@@ -620,7 +620,8 @@
         '<button class="btn primary block" data-act="replan">오늘부터 계획 다시 짜기</button></div>';
     } else {
       var rows = day.blocks.length ? day.blocks.map(function (b) { return blockRow(pl, t, b); }).join('') : '<li class="empty-day">오늘은 계획된 공부가 없어. 푹 쉬어!</li>';
-      var undoneTasks = day.blocks.filter(function (b) { return !b.done && (b.kind === 'task' || b.kind === 'review'); }).length;
+      var undoneTasks = day.blocks.filter(function (b) { return !b.done; }).length;
+      var hasTask = day.blocks.some(function (b) { return b.kind === 'task' || b.kind === 'review'; });
       todayCard = '<div class="card today-card">' +
         '<div class="head"><h2>오늘 할 일</h2><span class="d">' + fmtDate(t) + (day.off ? ' · 쉬는 날' : '') + '</span></div>' +
         '<div class="sumrow">' +
@@ -631,6 +632,7 @@
           '<div class="meta"><b>' + fmtMin(ddone) + '</b> / ' + fmtMin(dp) + ' 완료<br><span class="tiny muted">오늘 쓸 수 있는 시간 ' + fmtMin(day.cap) + (dp > day.cap + 5 ? ' · 목표보다 ' + fmtMin(dp - day.cap) + ' 많아' : '') + '</span></div>' +
         '</div>' +
         '<ul class="tasklist">' + rows + '</ul>' +
+        (!hasTask ? '<div class="tiny muted" style="padding:8px 2px 0;line-height:1.6">오늘은 새로 배정된 진도가 없어. 남는 시간은 복습·오답 정리에 쓰면 좋아.</div>' : '') +
         '<div class="dayfoot"><span class="t">남은 일 <b>' + undoneTasks + '개</b> · ' + fmtMin(Math.max(0, dp - ddone)) + '</span>' +
           '<span class="row" style="gap:6px">' +
             (undoneTasks ? '<button class="btn sm subtle" data-act="move-all">남은 일 내일로</button>' : '') +
